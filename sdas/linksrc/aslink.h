@@ -186,8 +186,6 @@
 #    include "../../sdcc_vc.h"
 #    define PATH_MAX    _MAX_PATH
 #  endif
-#else                   /* Assume *nix style system */
-#  include "../../sdccconf.h"
 #endif
 
 #define LKOBJEXT        "rel"

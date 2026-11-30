@@ -40,7 +40,9 @@ cp "$test_dir/link.lk" "$work_dir/"
     "$linker" -nf link.lk
 )
 
-if ! cmp -s "$test_dir/linked.expected.ihx" "$work_dir/linked.ihx"; then
+awk '{sub(/\r$/, ""); print}' "$test_dir/linked.expected.ihx" > "$work_dir/expected.hex"
+awk '{sub(/\r$/, ""); print}' "$work_dir/linked.ihx" > "$work_dir/actual.hex"
+if ! cmp -s "$work_dir/expected.hex" "$work_dir/actual.hex"; then
     echo "24-bit relocation/Intel HEX mismatch" >&2
     diff -u "$test_dir/linked.expected.ihx" "$work_dir/linked.ihx" >&2 || true
     exit 1
