@@ -24,11 +24,25 @@ struct Decl {
 }
 struct Unit {
     original: PathBuf,
+    module: String,
     source: PathBuf,
     bytes: Vec<u8>,
     meta: Value,
     decls: Vec<Decl>,
     selected: BTreeSet<String>,
+}
+fn sdcc_module(rel: &[u8]) -> Result<&str> {
+    let mut records = std::str::from_utf8(rel)?
+        .lines()
+        .filter_map(|l| l.strip_prefix("M "));
+    let name = records.next().context("missing SDCC REL module")?;
+    ensure!(
+        records.next().is_none()
+            && !name.is_empty()
+            && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'),
+        "invalid SDCC REL module: {name:?}"
+    );
+    Ok(name)
 }
 fn refs(node: &Value, out: &mut BTreeSet<String>) {
     if let Some(name) = node["referencedDecl"]["name"].as_str() {
@@ -476,6 +490,9 @@ pub fn trim(d: &Driver, arguments: &[String], work: &Path) -> Result<Vec<String>
             Ok(decls) => {
                 classifications.push(json!({"source":s(&source),"mode":"source-closure"}));
                 units.push(Unit {
+                    module: sdcc_module(&bytes)
+                        .with_context(|| format!("read module of {}", path.display()))?
+                        .to_owned(),
                     original: path,
                     source,
                     bytes: source_bytes,
@@ -599,7 +616,8 @@ pub fn trim(d: &Driver, arguments: &[String], work: &Path) -> Result<Vec<String>
             .join("native-source-closure")
             .join(&digest(s(&unit.original))[..16]);
         fs::create_dir_all(&directory)?;
-        let source = directory.join("source.c");
+        // SDCC derives the defining module from the input basename, not #line.
+        let source = directory.join(format!("{}.c", unit.module));
         let rel = directory.join("source.rel");
         let flags = unit
             .meta
@@ -642,7 +660,14 @@ pub fn trim(d: &Driver, arguments: &[String], work: &Path) -> Result<Vec<String>
                 Some(&directory.join("compile.log")),
             )?;
         }
-        let (defs, refs) = rel_symbols(&fs::read(&rel)?)?;
+        let bytes = fs::read(&rel)?;
+        ensure!(
+            sdcc_module(&bytes)? == unit.module,
+            "C source closure changed module {} for {}",
+            unit.module,
+            unit.source.display()
+        );
+        let (defs, refs) = rel_symbols(&bytes)?;
         ensure!(
             expected.is_subset(&defs) && defs.is_disjoint(&removed),
             "C source closure changed exported definitions"

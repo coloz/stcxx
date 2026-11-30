@@ -114,7 +114,18 @@ Objects, libraries and runtime code must match the selected profile. The
 MCS-251 linker mode `sdldmcs251` also supports the project's 16-bit SPX/SSEG
 stack layout; the legacy MCS-51 layout retains its own IRAM constraints.
 
+If the program exceeds `--code-size`, the linker reports Flash usage, the
+configured limit and the excess in bytes, both on stderr and in the `.mem`
+report. Reduce linked code or constant data (for example, fonts), or select
+a device with more program Flash. If code placement instead exceeds the
+address space, the diagnostic gives the last code address and maximum address.
+
 ## C++ boundary
+
+When the driver discards unused native C library code, it recompiles the
+retained definitions under the original SDCC object module name. The final
+map must still identify an expected module and address space for each native
+object referenced by the C++ bridge.
 
 The Arduino integration selects `gnu++11`, disables exceptions, RTTI,
 thread-safe statics and static destructors, and provides its embedded runtime.

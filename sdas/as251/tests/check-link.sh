@@ -50,3 +50,24 @@ if ! grep -q '00FF0018  target' "$work_dir/linked.map"; then
     echo "linked target does not have the expected 24-bit address" >&2
     exit 1
 fi
+
+(
+    cd "$work_dir"
+    # The relocation fixture contains 25 bytes of code; an exact fit is valid.
+    printf '%s\n' -r -M '-C 25' | cat - link.lk > fit.lk
+    "$linker" -nf fit.lk
+    sed 's/^-C 25$/-C 24/' fit.lk > overflow.lk
+    if "$linker" -nf overflow.lk 2>overflow.err; then
+        echo 'expected program Flash overflow' >&2
+        exit 1
+    fi
+    for report in overflow.err linked.mem; do
+        grep -Fq 'Program Flash (bytes): used 25, limit 24, excess 1.' "$report"
+    done
+    sed '/^-r$/d' fit.lk > placement.lk
+    if "$linker" -nf placement.lk 2>placement.err; then
+        echo 'expected code address overflow in 16-bit mode' >&2
+        exit 1
+    fi
+    grep -Fq 'Last code address 0xff0018 exceeds maximum 0xffff.' placement.err
+)

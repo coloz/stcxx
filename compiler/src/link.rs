@@ -820,7 +820,9 @@ fn verify_storage(objects: &serde_json::Value, map: &str) -> Result<()> {
                 .unwrap()
                 .iter()
                 .any(|p| p["module"] == rows[0][2]),
-            "native provider changed"
+            "native provider changed for {symbol}: final module {}, expected one of {}",
+            &rows[0][2],
+            record["providers"]
         );
     }
     Ok(())
@@ -854,6 +856,21 @@ fn verify_heap_map(d: &Driver, map: &str, heap: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn final_map_rejects_a_recompiled_data_object_from_the_wrong_module() {
+        let native = [(
+            "fonts.rel".into(),
+            b"M fonts\nA CONST size 2 flags 20 addr 0\nS _glyph Def0000\n".to_vec(),
+        )];
+        let storage = collect_storage("@glyph = external constant i8", &native).unwrap();
+        verify_storage(&storage, "C: 00FF0010 _glyph fonts\n").unwrap();
+        let error = verify_storage(&storage, "C: 00FF0010 _glyph source\n")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("glyph: final module source"));
+        assert!(error.contains("fonts.rel"));
+    }
+
     #[test]
     fn optimization_zero_retains_conservative_pipeline() {
         assert_eq!(

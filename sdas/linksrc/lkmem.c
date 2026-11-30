@@ -22,6 +22,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>. */
 #include "sdld.h"
 #include "aslink.h"
 
+static void format_flash_error(char *buf, size_t len, unsigned long size,
+                               unsigned long end, unsigned long limit)
+{
+    if (code_size >= 0 && size > (unsigned long)code_size)
+        snprintf(buf, len, "Insufficient ROM/EPROM/FLASH memory. Program Flash (bytes): used %lu, limit %ld, excess %lu.\n",
+                 size, code_size, size - (unsigned long)code_size);
+    else
+        snprintf(buf, len, "Insufficient ROM/EPROM/FLASH memory. Last code address 0x%lx exceeds maximum 0x%lx.\n",
+                 end - 1, limit - 1);
+}
+
 int summary(struct area * areap)
 {
   if (TARGET_IS_8051 || TARGET_IS_6808) {
@@ -452,7 +463,7 @@ int summary(struct area * areap)
     if( ((Rom.Start+Rom.Size)>Rom.Max) ||
         (((int)Rom.Size>code_size)&&(code_size>=0)) )
     {
-        sprintf(buff, "Insufficient ROM/EPROM/FLASH memory.\n");
+        format_flash_error(buff, sizeof(buff), Rom.Size, Rom.Start + Rom.Size, Rom.Max);
         REPORT_ERROR(buff, 1);
     }
 
@@ -728,7 +739,7 @@ int summary2(struct area * areap)
     if( ((Rom.End) > Rom.Max) ||
         (((int)Rom.Size>code_size)&&(code_size>=0)) )
     {
-        sprintf(buff, "Insufficient ROM/EPROM/FLASH memory.\n");
+        format_flash_error(buff, sizeof(buff), Rom.Size, Rom.End, Rom.Max);
         REPORT_ERROR(buff, 1);
     }
 
