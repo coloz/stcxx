@@ -1,0 +1,56 @@
+name: Build native toolchain update
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, host: windows-x86_64, suffix: '.exe', hash: 22e5fbd9ccce4f1f63aee4383f113d00000e03330a8dba632841f14eea600e4f }
+          - { os: macos-15, host: macos-arm64, suffix: '', hash: 9d00fb9c5e9cc7860b8b46d1de1fe7d392f0681479de6111220935f0e8b9e3b9 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            compiler
+            sdas
+            scripts
+      - name: Build native linker and standalone driver
+        run: |
+          set -eu
+          rustup update stable
+          rustup default stable
+          cargo build --release --locked --manifest-path compiler/Cargo.toml
+          cargo test --locked --manifest-path compiler/Cargo.toml --lib
+          mkdir -p out
+          cd sdas/linksrc
+          sources=$(sed -n '/^SRC = /,/[^\\]$/p' Makefile.in | sed 's/^SRC = //;s/\\$//')
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            gcc -O2 -static -DINDEXLIB -I. $sources ../asxxsrc/strcmpi.c -o ../../out/sdld.exe
+          else
+            test "$(uname -m)" = arm64
+            cc -std=gnu11 -O2 -DUNIX -DINDEXLIB -I. $sources ../asxxsrc/strcmpi.c -o ../../out/sdld
+          fi
+          cd ../..
+          cp out/sdld${{ matrix.suffix }} out/sdldmcs251${{ matrix.suffix }}
+          cp compiler/target/release/stcxx${{ matrix.suffix }} out/
+      - name: Verify the linker against the shipped assembler
+        run: |
+          set -eu
+          curl -fsSL --retry 3 -o base.zip https://github.com/coloz/arduino-mcs251/releases/download/v0.0.1/stcxx-toolchain-0.3.0-${{ matrix.host }}.zip
+          python -c "import hashlib; assert hashlib.file_digest(open('base.zip','rb'),'sha256').hexdigest() == '${{ matrix.hash }}'"
+          unzip -q base.zip
+          sh sdas/as251/tests/check-link.sh "$PWD/stcxx-toolchain/sdcc/bin/sdas251${{ matrix.suffix }}" "$PWD/out/sdldmcs251${{ matrix.suffix }}"
+          ./out/stcxx${{ matrix.suffix }} --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update-${{ matrix.host }}
+          path: out/
+          if-no-files-found: error
