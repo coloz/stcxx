@@ -20,6 +20,7 @@ jobs:
         with:
           sparse-checkout: |
             compiler
+            sdk
             sdas
             scripts
       - name: Build native linker and standalone driver
@@ -33,7 +34,7 @@ jobs:
           cd sdas/linksrc
           sources=$(sed -n '/^SRC = /,/[^\\]$/p' Makefile.in | sed 's/^SRC = //;s/\\$//')
           if [[ "$RUNNER_OS" == Windows ]]; then
-            gcc -O2 -static -DINDEXLIB -I. $sources ../asxxsrc/strcmpi.c -o ../../out/sdld.exe
+            gcc -std=gnu11 -O2 -static -DINDEXLIB -I. $sources ../asxxsrc/strcmpi.c -o ../../out/sdld.exe
           else
             test "$(uname -m)" = arm64
             cc -std=gnu11 -O2 -DUNIX -DINDEXLIB -I. $sources ../asxxsrc/strcmpi.c -o ../../out/sdld
@@ -45,7 +46,7 @@ jobs:
         run: |
           set -eu
           curl -fsSL --retry 3 -o base.zip https://github.com/coloz/arduino-mcs251/releases/download/v0.0.1/stcxx-toolchain-0.3.0-${{ matrix.host }}.zip
-          python -c "import hashlib; assert hashlib.file_digest(open('base.zip','rb'),'sha256').hexdigest() == '${{ matrix.hash }}'"
+          python3 -c "import hashlib; assert hashlib.sha256(open('base.zip','rb').read()).hexdigest() == '${{ matrix.hash }}'"
           unzip -q base.zip
           sh sdas/as251/tests/check-link.sh "$PWD/stcxx-toolchain/sdcc/bin/sdas251${{ matrix.suffix }}" "$PWD/out/sdldmcs251${{ matrix.suffix }}"
           ./out/stcxx${{ matrix.suffix }} --version
